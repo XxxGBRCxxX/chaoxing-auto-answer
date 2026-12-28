@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "超星自动答题",
+  "version": "1.0.0",
+  "description": "超星学习通考试 / 作业自动答题：题库 + AI 双验证（河工大AI 学号密码 或 OpenAI 兼容接口），支持题干/选项带图的图片题（图片随题一起发给 AI），逐题填回页面，可选自动提交",
+  "minimum_chrome_version": "111",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "超星自动答题",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.chaoxing.com/*"
+      ],
+      "js": [
+        "lib/answers.js",
+        "content/extract.js",
+        "content/ui.js",
+        "content/solver.js",
+        "content/main.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "options_page": "popup.html"
+}

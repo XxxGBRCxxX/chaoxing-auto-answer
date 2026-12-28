@@ -1,0 +1,10 @@
+{
+  "name": "chaoxing-auto-answer",
+  "version": "1.0.0",
+  "label": "v1.0.0",
+  "dist": {
+    "file": "dist/chaoxing-auto-answer-1.0.0.zip",
+    "bytes": 42923,
+    "sha256": "24abe3fa6e53ff1a51649138242e33769769d6e279f2d956c1ec1f596b45ede7"
+  }
+}
