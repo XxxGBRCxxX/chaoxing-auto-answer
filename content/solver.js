@@ -67,6 +67,13 @@
         const ot = A.squeeze(opts[i].text || '');
         if (ot && ot !== '（图）' && t.indexOf(ot.slice(0, 10)) >= 0 && t.length <= ot.length + 60) return i;
       }
+      // 纯图选项：innerText 只剩「A.」/「A」，按字母对上选项的 key
+      const km = raw.match(/^([A-H])(?:\s*[.、．:：)）]\s*|\s+|$)/);
+      if (km && raw.length <= 40) {
+        for (let i = 0; i < opts.length; i++) {
+          if (String(opts[i].key || '').toUpperCase() === km[1]) return i;
+        }
+      }
     }
     return -1;
   }
@@ -92,6 +99,11 @@
     const seen = {};
     const optImgs = opts.map(function () { return []; });
     const stemImgs = [];
+    /* 解析阶段从 DOM 读出的选项图归属（纯图选项靠它，比按文字反查稳） */
+    const urlOwner = {};
+    opts.forEach(function (o, i) {
+      (o.images || []).forEach(function (im) { if (im && im.url) urlOwner[im.url] = i; });
+    });
     if (el) {
       const imgs = Array.from(el.querySelectorAll('img'));
       for (const im of imgs) {
@@ -99,7 +111,7 @@
         if (isNoiseImg(im)) continue;
         const url = String(im.currentSrc || im.src || im.getAttribute('data-src') || '');
         if (!/^https?:\/\//i.test(url) || seen[url]) continue;
-        let idx = optionIndexFor(im, el, q);
+        let idx = (urlOwner[url] !== undefined) ? urlOwner[url] : optionIndexFor(im, el, q);
         if (idx < 0) {
           /* 选项容器里能查到选项文字，但可能是嵌套出来的（例如 img 的 alt = 选项文字） */
           const alt = norm(im.alt || '');
@@ -120,7 +132,8 @@
       type: q.type,
       stem: norm(q.stem) + mark(stemImgs),
       options: opts.map(function (o, i) {
-        return { key: o.key, text: norm(o.text) + mark(optImgs[i]) };
+        const base = norm(o.text) || (optImgs[i].length ? '（见图片）' : '');
+        return { key: o.key, text: base + mark(optImgs[i]) };
       })
     };
     const note = list.length
@@ -130,6 +143,13 @@
     return { images: list, qImage: qImage, imagesNote: note };
   }
 
+  /* 比对用的纯文本：把公式（$...$）与标点空白都去掉。
+   * 超星「作业详情」页的公式是 <img class="ans-latex-moudle">，innerText 里读不到，
+   * 而题干 stem 里带着 $...$ 公式；不剥公式就永远对不上（会错配到下一题）。 */
+  function plainOf(s) {
+    return A.normStem(String(s == null ? '' : s).replace(/\$[^$]*\$/g, ' '));
+  }
+
   function scanPairs() {
     if (!X || typeof X.parse !== 'function') return [];
     const data = X.parse();
@@ -137,13 +157,15 @@
     const used = new Set();
     const pairs = [];
     (data.questions || []).forEach(function (q) {
-      const key = A.normStem(q.stem).slice(0, 16);
+      const key = plainOf(q.stem).slice(0, 16);
       let el = null;
       for (let i = 0; i < els.length; i++) {
         if (used.has(i)) continue;
         const t = A.normStem(els[i].innerText || '');
         if (!key) { el = els[i]; used.add(i); break; }
         if (t.indexOf(key) >= 0) { el = els[i]; used.add(i); break; }
+        const tf = X.richText ? plainOf(X.richText(els[i])) : '';
+        if (tf && tf.indexOf(key) >= 0) { el = els[i]; used.add(i); break; }
         const hitOpt = (q.options || []).some(function (o) {
           const s = A.squeeze(o.text).slice(0, 10);
           return s && t.indexOf(s) >= 0;
@@ -152,6 +174,13 @@
       }
       pairs.push({ q: q, el: el });
     });
+    // 兜底：还有没对上的，且剩下没被用掉的元素数量正好一致，就按顺序配对
+    const missQ = pairs.filter(function (p) { return !p.el; });
+    const freeEl = [];
+    for (let i = 0; i < els.length; i++) if (!used.has(i)) freeEl.push(els[i]);
+    if (missQ.length && missQ.length === freeEl.length) {
+      missQ.forEach(function (p, i) { p.el = freeEl[i]; });
+    }
     return pairs;
   }
 
@@ -197,7 +226,25 @@
       return best;
     }
     let best = pick(narrow, true) || pick(wide, false);
-    if (!best) return null;
+    if (!best) {
+      /* 纯图选项：li 里只有字母（甚至字母都没有，只有图）时按选项顺序认领 li */
+      const optIdx = (q.options || []).findIndex(function (o) { return String(o.key || '').toUpperCase() === key; });
+      if (optIdx >= 0) {
+        const uls = el.querySelectorAll('ul.mark_letter, ul.qtDetail, ul.Zy_ulTop, ul.mark_item');
+        for (const ul of uls) {
+          const lis = Array.from(ul.querySelectorAll('li')).filter(function (n) {
+            return norm(n.innerText).length || n.querySelector('img');
+          });
+          if (lis.length >= 2 && optIdx < lis.length) {
+            const li = lis[optIdx];
+            const raw = norm(li.innerText || '');
+            const km = raw.match(/^([A-H])(?:\s*[.、．:：)）]\s*|\s+|$)/);
+            if (!km || km[1] === key) return li;
+          }
+        }
+      }
+      return null;
+    }
     let node = best.node;
     /* 超星的点击事件常挂在 .answerBg 上 */
     const bg = node.closest ? node.closest('.answerBg') : null;
