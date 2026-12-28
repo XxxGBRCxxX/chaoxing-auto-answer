@@ -183,5 +183,24 @@ includes(qb, '1+1=?', 'questionBlock 题干');
 includes(qb, '当前页面已作答', 'questionBlock 已作答');
 includes(qb, 'A. 1', 'questionBlock 选项');
 
+/* ---- buildExplainPrompt / explainFrom（2.1.0 自动解析） ---- */
+const ep = S.buildExplainPrompt(qSingle, 'B');
+includes(ep, '1+1=?', 'buildExplainPrompt 含题干');
+includes(ep, '正确答案：B', 'buildExplainPrompt 含正确答案');
+includes(ep, 'explanation', 'buildExplainPrompt 要 JSON');
+includes(ep, 'topic', 'buildExplainPrompt 要 topic');
+ok(S.buildExplainPrompt(qMulti, '').indexOf('正确答案：') < 0, 'buildExplainPrompt 空答案不输出答案行');
+const exE1 = S.explainFrom('{"explanation":"因为 1+1=2，所以选 B。","topic":"加法"}');
+eq(exE1.explanation, '因为 1+1=2，所以选 B。', 'explainFrom explanation');
+eq(exE1.topic, '加法', 'explainFrom topic');
+const exE2 = S.explainFrom('```json\n{"analysis":"用公式 $x^2$ 计算","knowledge":"代数"}\n```');
+eq(exE2.explanation, '用公式 $x^2$ 计算', 'explainFrom analysis 别名');
+eq(exE2.topic, '代数', 'explainFrom knowledge 别名');
+const exE3 = S.explainFrom('直接一段解析，不是 JSON');
+eq(exE3.explanation, '直接一段解析，不是 JSON', 'explainFrom 纯文本兜底');
+const exE4 = S.explainFrom('{"reason":"不应被当成解析"}');
+eq(exE4.explanation, '不应被当成解析', 'explainFrom 无 explanation 时回落到 reason');
+ok(S.explainFrom('').explanation === '' && S.explainFrom('').topic === '', 'explainFrom 空串');
+
 console.log('study.test.js: ' + pass + ' passed, ' + fail + ' failed');
 if (fail) process.exit(1);

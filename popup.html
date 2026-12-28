@@ -81,12 +81,14 @@
   <div class="card">
     <h2>页面</h2>
     <label class="chk"><input type="checkbox" id="autoShow" checked>进入学习通页面自动显示悬浮球（Alt+A 也可开关面板）</label>
-    <label class="chk"><input type="checkbox" id="studyExplain" checked>每题显示 AI 解析（在题目下方，可随时开关）</label>
+    <label class="chk"><input type="checkbox" id="studyExplain" checked>自动解析：答完自动生成该题解析（放在 AI 答案下方）</label>
+    <label class="chk"><input type="checkbox" id="autoSelect" checked>自动选择正确选项（AI答题后自动点选页面）</label>
+    <label class="chk"><input type="checkbox" id="autoClear" checked>自动清除已选的选项（再作答前先取消原已选）</label>
     <div class="row">
       <button class="pri" id="openPanel">在超星页面打开 / 收起答题面板</button>
     </div>
     <div class="aimsg" id="pageMsg"></div>
-    <div class="hint">每题右侧有「AI做题 / 提供思路 / 生成例题 / 笔记」；答题模式、自动提交在页面面板里选。</div>
+    <div class="hint">每题右侧有「AI答题 / 检查」；自动提交、进度显示在页面面板里。</div>
   </div>
 
   <script src="lib/answers.js"></script>

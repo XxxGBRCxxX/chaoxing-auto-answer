@@ -52,7 +52,12 @@
     '.fs.ok{color:#15803d;font-weight:600}',
     '.fs.err{color:#b91c1c}',
     '.chk{display:flex;align-items:center;gap:5px;color:#334155;font-size:12px;cursor:pointer;user-select:none}',
-    '.chk input{accent-color:#2563eb}'
+    '.chk input{accent-color:#2563eb}',
+    '.prog{display:none;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe}',
+    '.prog.on{display:flex}',
+    '.prog .bar{flex:1;height:6px;border-radius:3px;background:#dbeafe;overflow:hidden}',
+    '.prog .bar i{display:block;height:100%;width:0;background:#2563eb;border-radius:3px;transition:width .2s}',
+    '.prog .pt{font:600 11.5px/1.2 system-ui,sans-serif;color:#1d4ed8;white-space:nowrap}'
   ].join('');
 
   var HTML =
@@ -67,9 +72,12 @@
           '<button class="smode" data-smode="bank">仅题库</button>' +
         '</div>' +
         '<div class="tip" data-ref="svTip">先查题库，命中后交 AI 复核；没命中由 AI 作答再复核。图片题的图会随题一起发给 AI。</div>' +
-        '<label class="chk"><input type="checkbox" data-ref="svExplain" checked>每题显示 AI 解析（在题目下方，可随时开关）</label>' +
-        '<label class="chk"><input type="checkbox" data-ref="svAuto">答完所有题后自动点「提交 / 交卷」（不会替你确认弹窗）</label>' +
+        '<label class="chk"><input type="checkbox" data-ref="svExplain" checked>自动解析：答完自动生成该题解析（放在 AI 答案下方）</label>' +
+        '<label class="chk"><input type="checkbox" data-ref="svAutoSelect" checked>自动选择正确选项（AI答题后自动点选页面）</label>' +
+        '<label class="chk"><input type="checkbox" data-ref="svAutoClear" checked>自动清除已选的选项（再作答前先取消原已选）</label>' +
+        '<label class="chk"><input type="checkbox" data-ref="svAuto">答完所有题后自动点「提交 / 交卷」，并自动点确认弹窗</label>' +
         '<div class="info" data-ref="svInfo"></div>' +
+        '<div class="prog" data-ref="svProg"><div class="bar"><i data-ref="svProgBar"></i></div><span class="pt" data-ref="svProgT"></span></div>' +
         '<div class="btns">' +
           '<button class="btn" data-ref="svScanBtn">扫描题目</button>' +
           '<button class="btn pri" data-ref="svRunBtn">开始自动答题</button>' +
@@ -120,13 +128,43 @@
     if (fab) { fab.style.display = 'flex'; }
   }
 
+  var lastCount = 0;
+  var progActive = false;
+
   function setBadge(n) {
+    lastCount = Number(n) || 0;
+    if (progActive) return;
     var host = ensureHost();
     var sr = host.shadowRoot;
     var b = sr.querySelector('[data-ref="badge"]');
     if (!b) return;
-    b.textContent = String(n || 0);
-    b.classList.toggle('on', (n || 0) > 0);
+    b.textContent = String(lastCount);
+    b.classList.toggle('on', lastCount > 0);
+  }
+
+  function setProgress(done, total, text) {
+    var host = ensureHost();
+    var sr = host.shadowRoot;
+    var box = sr.querySelector('[data-ref="svProg"]');
+    var bar = sr.querySelector('[data-ref="svProgBar"]');
+    var t = sr.querySelector('[data-ref="svProgT"]');
+    var b = sr.querySelector('[data-ref="badge"]');
+    if (!box) return;
+    if (!total || total <= 0) {
+      progActive = false;
+      box.classList.remove('on');
+      if (bar) bar.style.width = '0%';
+      if (t) t.textContent = '';
+      if (b) { b.textContent = String(lastCount); b.classList.toggle('on', lastCount > 0); }
+      return;
+    }
+    progActive = true;
+    box.classList.add('on');
+    var d = Math.max(0, Math.min(total, Number(done) || 0));
+    var pct = Math.round((d / total) * 100);
+    if (bar) bar.style.width = pct + '%';
+    if (t) t.textContent = (text ? text + ' · ' : '') + d + ' / ' + total + '（' + pct + '%）';
+    if (b) { b.textContent = d + '/' + total; b.classList.add('on'); }
   }
 
   var refs = null;
@@ -142,7 +180,7 @@
 
   window.__CXZ_ANS_UI = {
     mount: mount, toggle: toggle, show: show, hide: hide,
-    toast: toast, setBadge: setBadge,
+    toast: toast, setBadge: setBadge, setProgress: setProgress,
     setMsg: function (t) {
       var h = document.getElementById(HOST_ID);
       if (!h || !h.shadowRoot) return;

@@ -169,9 +169,7 @@
   chrome.storage.local.get({ cxzStudyExplain: true }, (c) => {
     $('studyExplain').checked = c.cxzStudyExplain !== false;
   });
-  $('studyExplain').onchange = function () {
-    const on = !!this.checked;
-    chrome.storage.local.set({ cxzStudyExplain: on });
+  function notifyStudy() {
     try {
       chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
         const tab = tabs && tabs[0];
@@ -179,6 +177,22 @@
         chrome.tabs.sendMessage(tab.id, { type: 'CXZ_STUDY_EXPLAIN' }, function () { void chrome.runtime.lastError; });
       });
     } catch (e) { /* 忽略 */ }
+  }
+  $('studyExplain').onchange = function () {
+    chrome.storage.local.set({ cxzStudyExplain: !!this.checked });
+    notifyStudy();
+  };
+  chrome.storage.local.get({ cxzAutoSelect: true }, (c) => {
+    $('autoSelect').checked = c.cxzAutoSelect !== false;
+  });
+  $('autoSelect').onchange = function () {
+    chrome.storage.local.set({ cxzAutoSelect: !!this.checked });
+  };
+  chrome.storage.local.get({ cxzAutoClear: true }, (c) => {
+    $('autoClear').checked = c.cxzAutoClear !== false;
+  });
+  $('autoClear').onchange = function () {
+    chrome.storage.local.set({ cxzAutoClear: !!this.checked });
   };
 
   $('openPanel').onclick = function () {

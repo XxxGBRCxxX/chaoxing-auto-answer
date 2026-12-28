@@ -34,6 +34,7 @@
     '.cxz-ok{color:#15803d;font-weight:700}',
     '.cxz-bad{color:#b91c1c;font-weight:700}',
     '.cxz-reason{color:#475569;font-weight:400;font-size:12px;margin-top:2px}',
+    '.cxz-expl{margin:6px 0 2px;padding-top:4px;border-top:1px dashed #bfdbfe}',
     '.cxz-below{clear:both;margin:8px 0 4px;color:#111827;font:13px/1.65 system-ui,"Microsoft YaHei",sans-serif;text-align:left}',
     '.cxz-below *{box-sizing:border-box}',
     '.cxz-sec{margin-top:6px}',
@@ -164,6 +165,9 @@
           ? '<div class="cxz-src">已填入页面</div>'
           : '<button type="button" class="cxz-btn" data-act="fill">填入页面</button>');
       }
+      if (st.explanation && st.explainOn) {
+        parts.push('<div class="cxz-expl" data-ref="ansExplain"><div class="cxz-sec-hd">AI解析</div><div class="cxz-md">' + MD.render(st.explanation) + '</div></div>');
+      }
       if (st.topic) parts.push('<div class="cxz-src">知识点：' + esc(st.topic) + '</div>');
     } else if (st.ansMsg) {
       parts.push('<div class="cxz-src">' + esc(st.ansMsg) + '</div>');
@@ -173,9 +177,8 @@
 
   function renderExplain(st, on) {
     st.explainOn = on;
-    const box = st.explainBox;
-    if (!st.explanation || !on) { box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="cxz-sec-hd">AI解析</div><div class="cxz-md">' + MD.render(st.explanation) + '</div>';
+    if (st.explainBox) st.explainBox.innerHTML = '';
+    renderAns(st);
   }
 
   function renderSteps(st) {
@@ -259,6 +262,16 @@
       st.filled = false;
       st.ansMsg = st.answerText ? '' : 'AI 已给出解析（没识别到明确答案）';
       const on = await explainOn();
+      st.explainOn = on;
+      if (st.answerObj && (await storageGet('cxzAutoSelect', true)) !== false) {
+        const Sol = window.__CXZ_SOLVER;
+        if (Sol && typeof Sol.fillQuestion === 'function') {
+          const autoClear = (await storageGet('cxzAutoClear', true)) !== false;
+          const fr = Sol.fillQuestion(st.pair, st.answerObj, { clear: autoClear });
+          st.filled = !!(fr && fr.ok);
+          if (fr && fr.error) st.ansMsg = '自动选择：' + fr.error;
+        }
+      }
       renderAns(st);
       renderExplain(st, on);
     } catch (e) {
@@ -271,10 +284,12 @@
     const Sol = window.__CXZ_SOLVER;
     if (!st.answerObj) return;
     if (!Sol || typeof Sol.fillQuestion !== 'function') { st.ansMsg = '填回功能不可用'; renderAns(st); return; }
-    const r = Sol.fillQuestion(st.pair, st.answerObj);
-    st.filled = !!(r && r.ok);
-    st.ansMsg = (r && r.error) ? r.error : '';
-    renderAns(st);
+    storageGet('cxzAutoClear', true).then(function (v) {
+      const r = Sol.fillQuestion(st.pair, st.answerObj, { clear: v !== false });
+      st.filled = !!(r && r.ok);
+      st.ansMsg = (r && r.error) ? r.error : '';
+      renderAns(st);
+    });
   }
 
   async function doHint(st) {
@@ -365,6 +380,7 @@
   function handleAct(st, act, target) {
     if (!act) return;
     if (act === 'solve') { doSolve(st); return; }
+    if (act === 'checkq') { checkOne(st); return; }
     if (act === 'fill') { doFill(st); return; }
     if (act === 'hint') { doHint(st); return; }
     if (act === 'example') { doExample(st); return; }
@@ -404,10 +420,8 @@
     side.setAttribute('data-cxz-ui', '1');
     side.innerHTML =
       '<div class="cxz-bar">' +
-        '<button type="button" class="cxz-btn cxz-pri" data-act="solve">AI做题</button>' +
-        '<button type="button" class="cxz-btn" data-act="hint">提供思路</button>' +
-        '<button type="button" class="cxz-btn" data-act="example">生成例题</button>' +
-        '<button type="button" class="cxz-btn" data-act="note">笔记</button>' +
+        '<button type="button" class="cxz-btn cxz-pri" data-act="solve">AI答题</button>' +
+        '<button type="button" class="cxz-btn" data-act="checkq">检查</button>' +
       '</div>' +
       '<div class="cxz-ans"></div>';
 
@@ -473,7 +487,71 @@
     return createState(pair);
   }
 
-  /* ---------------- 检查整页 ---------------- */
+  /* ---------------- 检查（只查已做的题） ---------------- */
+
+  async function judgePair(pair, mine, ai, banks) {
+    let res = null;
+    if (pair.q.correct) {
+      const cmp = S.compareWithCorrect(pair.q, mine);
+      if (cmp) res = { correct: cmp === 'right', reason: '', answer: pair.q.correct };
+    }
+    if (!res) {
+      const hit = window.CXZ_ANSWERS.matchBank(pair.q, banks);
+      if (hit) {
+        const ans = window.CXZ_ANSWERS.bankAnswer(hit.item, pair.q);
+        if (window.CXZ_ANSWERS.hasAnswer(ans)) {
+          const cand = window.CXZ_ANSWERS.answerTextOf(ans);
+          const cmp = S.compareWithCorrect({ type: pair.q.type, options: pair.q.options, correct: cand }, mine);
+          if (cmp) res = { correct: cmp === 'right', reason: '对照题库「' + hit.bankName + '」', answer: cand };
+        }
+      }
+    }
+    if (!res && ai) {
+      try {
+        const img = collectImagesSafe(pair);
+        const qAsk = img.images.length ? img.qImage : pair.q;
+        const r = await askAI((img.imagesNote || '') + S.buildCheckPrompt(qAsk, mine), img.images);
+        if (r && r.ok) {
+          const c = S.checkFrom(r.text);
+          if (c.correct !== null) res = { correct: c.correct, reason: c.reason, answer: c.answer };
+        }
+      } catch (e) { /* 忽略，稍后报无法判断 */ }
+    }
+    return res;
+  }
+
+  async function checkOne(st) {
+    if (!st || st.busy.check) return;
+    const mine = S.mineOf(st.q, st.el);
+    if (!mine) {
+      st.check = null;
+      st.ansMsg = '这题还没做，先作答再检查';
+      renderAns(st);
+      floatingToast('这题还没做，先作答再检查');
+      return;
+    }
+    st.busy.check = true;
+    st.check = null;
+    st.ansMsg = 'AI 正在检查…';
+    renderAns(st);
+    try {
+      const ai = await aiConfig();
+      const banksRaw = await storageGet('cxzBanks', []);
+      const banks = (banksRaw || []).filter(function (b) { return b && Array.isArray(b.items); });
+      const res = await judgePair(st.pair, mine, ai, banks);
+      st.ansMsg = '';
+      if (!res) {
+        st.ansMsg = '无法判断（没配 AI 且题库未命中）';
+        renderAns(st);
+        return;
+      }
+      st.check = res.correct
+        ? { ok: true, text: '✓ 回答正确', reason: res.reason || '' }
+        : { ok: false, text: '✗ 回答错误' + (res.answer ? '（正确答案：' + res.answer + '）' : ''), reason: res.reason || '' };
+      renderAns(st);
+      floatingToast(res.correct ? '回答正确' : '回答错误');
+    } finally { st.busy.check = false; }
+  }
 
   async function checkAll() {
     const pairs = scanPairs();
@@ -495,33 +573,7 @@
       st.ansMsg = '正在检查…';
       renderAns(st);
 
-      let res = null;
-      if (pair.q.correct) {
-        const cmp = S.compareWithCorrect(pair.q, mine);
-        if (cmp) res = { correct: cmp === 'right', reason: '', answer: pair.q.correct };
-      }
-      if (!res) {
-        const hit = window.CXZ_ANSWERS.matchBank(pair.q, banks);
-        if (hit) {
-          const ans = window.CXZ_ANSWERS.bankAnswer(hit.item, pair.q);
-          if (window.CXZ_ANSWERS.hasAnswer(ans)) {
-            const cand = window.CXZ_ANSWERS.answerTextOf(ans);
-            const cmp = S.compareWithCorrect({ type: pair.q.type, options: pair.q.options, correct: cand }, mine);
-            if (cmp) res = { correct: cmp === 'right', reason: '对照题库「' + hit.bankName + '」', answer: cand };
-          }
-        }
-      }
-      if (!res && ai) {
-        try {
-          const img = collectImagesSafe(pair);
-          const qAsk = img.images.length ? img.qImage : pair.q;
-          const r = await askAI((img.imagesNote || '') + S.buildCheckPrompt(qAsk, mine), img.images);
-          if (r && r.ok) {
-            const c = S.checkFrom(r.text);
-            if (c.correct !== null) res = { correct: c.correct, reason: c.reason, answer: c.answer };
-          }
-        } catch (e) { /* 忽略，稍后报无法判断 */ }
-      }
+      const res = await judgePair(pair, mine, ai, banks);
       st.ansMsg = '';
       if (!res) {
         st.ansMsg = '无法判断（没配 AI 且题库未命中）';
@@ -543,6 +595,22 @@
     return { total: pairs.length, checked: checked, right: right, wrong: wrong, skipped: skipped };
   }
 
+  /* 自动答题完成后，把答案 / 解析写进这一题的侧栏（放在 AI 答案下方） */
+  function setResult(pair, data) {
+    const st = ensureState(pair);
+    if (!st) return null;
+    data = data || {};
+    if (data.answerObj !== undefined) st.answerObj = data.answerObj;
+    if (data.answerText !== undefined) st.answerText = data.answerText || '';
+    if (data.explanation !== undefined) st.explanation = data.explanation || '';
+    if (data.topic !== undefined) st.topic = data.topic || '';
+    if (data.filled !== undefined) st.filled = !!data.filled;
+    if (data.ansMsg !== undefined) st.ansMsg = data.ansMsg || '';
+    if (data.explainOn !== undefined) st.explainOn = !!data.explainOn;
+    renderAns(st);
+    return st;
+  }
+
   /* ---------------- 挂载 ---------------- */
 
   function prune() {
@@ -553,7 +621,10 @@
 
   async function applyExplain() {
     const on = await explainOn();
-    states.forEach(function (st) { if (st.explanation && st.explainOn !== on) renderExplain(st, on); });
+    states.forEach(function (st) {
+      if (st.explanation && st.explainOn !== on) renderExplain(st, on);
+      else if (!st.explanation && st.explainOn !== on) st.explainOn = on;
+    });
   }
 
   function refresh() {
@@ -571,7 +642,8 @@
   }
 
   window.__CXZ_STUDY_UI = {
-    mount: mount, refresh: refresh, checkAll: checkAll, applyExplain: applyExplain,
+    mount: mount, refresh: refresh, checkAll: checkAll, checkOne: checkOne,
+    applyExplain: applyExplain, setResult: setResult,
     getStates: function () { return states.slice(); }
   };
 })();

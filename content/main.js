@@ -21,11 +21,16 @@
 
   function syncExplainCheck() {
     try {
-      chrome.storage.local.get({ cxzStudyExplain: true }, function (c) {
+      chrome.storage.local.get({ cxzStudyExplain: true, cxzAutoSelect: true, cxzAutoClear: true }, function (c) {
         var host = document.getElementById('__cxz_ans_host');
         var sr = host && host.shadowRoot;
-        var chk = sr && sr.querySelector('[data-ref="svExplain"]');
+        if (!sr) return;
+        var chk = sr.querySelector('[data-ref="svExplain"]');
         if (chk) chk.checked = !(c && c.cxzStudyExplain === false);
+        var sel = sr.querySelector('[data-ref="svAutoSelect"]');
+        if (sel) sel.checked = !(c && c.cxzAutoSelect === false);
+        var clr = sr.querySelector('[data-ref="svAutoClear"]');
+        if (clr) clr.checked = !(c && c.cxzAutoClear === false);
       });
     } catch (e) { /* 忽略 */ }
   }

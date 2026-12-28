@@ -272,6 +272,30 @@
     return checkedCount(el) !== before;
   }
 
+  function sleepMs(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* 取消这道题已经选中的选项（多选逐个再点一次取消；单选点新选项时会自动替换） */
+  function clearSelections(el) {
+    if (!el) return 0;
+    const before = checkedCount(el);
+    const own = function (n) { return n && n.closest && n.closest('[data-cxz-ui]'); };
+    Array.from(el.querySelectorAll('input[type=checkbox]:checked, input[type=radio]:checked')).forEach(function (inp) {
+      if (own(inp)) return;
+      if (inp.type === 'checkbox') { try { inp.click(); } catch (e) { /* 忽略 */ } }
+    });
+    const picked = Array.from(el.querySelectorAll('[class*="check_answer_dx"], .check_answer')).filter(function (n) {
+      return !own(n) && /check_answer/.test(String(n.className || ''));
+    });
+    const targets = [];
+    picked.forEach(function (n) {
+      const t = (n.closest && n.closest('.answerBg, .answer_p, li, label, .option, .optionLi')) || n;
+      if (!own(t) && targets.indexOf(t) < 0) targets.push(t);
+    });
+    targets.forEach(function (t) { try { t.click(); } catch (e) { /* 忽略 */ } });
+    picked.forEach(function (n) { if (!own(n)) { try { n.click(); } catch (e) { /* 忽略 */ } } });
+    return Math.max(0, before - checkedCount(el));
+  }
+
   function setNativeValue(field, value) {
     const tag = field.tagName;
     if (tag === 'INPUT') {
@@ -323,9 +347,11 @@
     return false;
   }
 
-  function fillQuestion(pair, ans) {
+  function fillQuestion(pair, ans, opts) {
     const el = pair.el, q = pair.q;
     if (!el) return { ok: false, error: '找不到这道题在页面里的位置' };
+    opts = opts || {};
+    if (opts.clear !== false && ans.keys) clearSelections(el);
     if (ans.keys) {
       const keys = String(ans.keys).toUpperCase().split('').filter(Boolean);
       let ok = 0, miss = [];
@@ -392,6 +418,10 @@
     const mode = modeBtn ? modeBtn.dataset.smode : (view.mode || 'bank-ai');
     const autoChk = sr ? sr.querySelector('[data-ref="svAuto"]') : null;
     const autoSubmit = !!(autoChk && autoChk.checked);
+    const explainOn = (await storageGet('cxzStudyExplain', true)) !== false;
+    const autoClear = (await storageGet('cxzAutoClear', true)) !== false;
+    const U = window.__CXZ_ANS_UI;
+    const STU = window.CXZ_STUDY;
 
     const ai = await storageGet('cxzAI', null);
     const banksRaw = await storageGet('cxzBanks', []);
@@ -424,6 +454,7 @@
       const no = q.no || (i + 1);
       view.msg = '正在处理第 ' + no + ' / ' + pairs.length + ' 题…';
       paint();
+      if (U && U.setProgress) U.setProgress(i, pairs.length, '正在答题');
       const rec = { no: no, stem: norm(q.stem).slice(0, 36) || ('第 ' + no + ' 题'), answer: '', source: '', filled: false, error: '' };
       try {
         const imgInfo = collectImages(pair);
@@ -467,18 +498,38 @@
         if (imgInfo.images.length) src += ' · 带图' + imgInfo.images.length + '张';
         rec.answer = A.displayOf(ans);
         rec.source = src;
-        const f = fillQuestion(pair, ans);
+        const f = fillQuestion(pair, ans, { clear: autoClear });
         rec.filled = f.ok;
         rec.error = f.error || '';
+        let explanation = '', topic = '';
+        if (explainOn && STU && typeof STU.buildExplainPrompt === 'function') {
+          try {
+            const r2 = await askAI(askPrefix + STU.buildExplainPrompt(qAsk, A.answerTextOf(ans)), imgInfo.images);
+            if (r2 && r2.ok) {
+              const ex = STU.explainFrom(r2.text);
+              explanation = ex.explanation || '';
+              topic = ex.topic || '';
+            }
+          } catch (e) { /* 解析失败不影响答案 */ }
+        }
+        const SU = window.__CXZ_STUDY_UI;
+        if (SU && SU.setResult) {
+          SU.setResult(pair, {
+            answerObj: ans, answerText: A.answerTextOf(ans), explanation: explanation, topic: topic,
+            filled: f.ok, ansMsg: f.ok ? '' : (f.error || ''), explainOn: explainOn
+          });
+        }
       } catch (e) {
         rec.error = (e && e.message) ? e.message : String(e);
         rec.source = rec.source || '';
       }
       view.results.push(rec);
+      if (U && U.setProgress) U.setProgress(i + 1, pairs.length, '正在答题');
       paint();
     }
     view.msg = stopFlag ? ('已停止，已处理 ' + view.results.length + ' 题') : ('答题完成：' + view.results.filter(function (r) { return r.filled; }).length + ' / ' + pairs.length + ' 已填');
     paint();
+    if (U && U.setProgress) U.setProgress(0, 0);
     running = false;
     if (!stopFlag && autoSubmit && pairs.length > 0 &&
         view.results.filter(function (r) { return r.filled; }).length === pairs.length) {
@@ -486,12 +537,48 @@
     }
   }
 
-  function submitPaper() {
+  function findConfirmButton(exclude) {
+    const re = /^(确\s*定|确\s*认|确\s*认提\s*交|确\s*定提\s*交|是|是的|好|好的|OK|ok)$/;
+    const cands = Array.from(document.querySelectorAll('button, a, input[type=button], input[type=submit], div[onclick], span[onclick], .layui-layer-btn0, .el-button--primary'));
+    let pick = null;
+    for (const c of cands) {
+      if (c === exclude) continue;
+      if (c.closest && c.closest('#__cxz_ans_host')) continue;
+      const t = norm(c.innerText || c.value || '');
+      if (!t || !re.test(t)) continue;
+      if (c.offsetParent === null) continue;
+      const r = c.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      pick = c;
+    }
+    return pick;
+  }
+
+  async function submitPaper() {
     const btn = findSubmitButton();
     if (!btn) { view.msg = '没找到「提交 / 交卷」按钮，请在页面上手动提交。'; paint(); return false; }
+    const label = norm(btn.innerText || btn.value || '提交');
     btn.click();
-    view.msg = '已点「' + norm(btn.innerText || btn.value || '提交') + '」；若弹出确认框请点确定。';
+    view.msg = '已点「' + label + '」，正在自动确认弹窗…';
     paint();
+    let confirmed = 0;
+    for (let round = 0; round < 3; round++) {
+      let hit = null;
+      for (let i = 0; i < 12 && !hit; i++) {
+        await sleepMs(350);
+        hit = findConfirmButton(btn);
+      }
+      if (!hit) break;
+      try { hit.click(); } catch (e) { /* 忽略 */ }
+      confirmed++;
+      view.msg = '已点「' + label + '」并自动确认弹窗' + (confirmed > 1 ? ' ×' + confirmed : '') + '。';
+      paint();
+      await sleepMs(600);
+    }
+    if (!confirmed) {
+      view.msg = '已点「' + label + '」，没发现确认弹窗，请手动看一眼。';
+      paint();
+    }
     return true;
   }
 
@@ -532,6 +619,14 @@
       try { chrome.storage.local.set({ cxzStudyExplain: !!expChk.checked }); } catch (e) { /* 忽略 */ }
       if (window.__CXZ_STUDY_UI && window.__CXZ_STUDY_UI.applyExplain) window.__CXZ_STUDY_UI.applyExplain();
     };
+    const selChk = sr.querySelector('[data-ref="svAutoSelect"]');
+    if (selChk) selChk.onchange = function () {
+      try { chrome.storage.local.set({ cxzAutoSelect: !!selChk.checked }); } catch (e) { /* 忽略 */ }
+    };
+    const clrChk = sr.querySelector('[data-ref="svAutoClear"]');
+    if (clrChk) clrChk.onchange = function () {
+      try { chrome.storage.local.set({ cxzAutoClear: !!clrChk.checked }); } catch (e) { /* 忽略 */ }
+    };
     const chkBtn = sr.querySelector('[data-ref="svCheckBtn"]');
     if (chkBtn) chkBtn.onclick = function () {
       if (window.__CXZ_STUDY_UI && window.__CXZ_STUDY_UI.checkAll) window.__CXZ_STUDY_UI.checkAll();
@@ -541,7 +636,8 @@
 
   window.__CXZ_SOLVER = {
     bindUI: bindUI, solve: solve, submit: submitPaper,
-    scanPairs: scanPairs, fillQuestion: fillQuestion, collectImages: collectImages,
+    scanPairs: scanPairs, fillQuestion: fillQuestion, clearSelections: clearSelections,
+    collectImages: collectImages,
     getResults: function () { return view.results.slice(); }
   };
 })();
