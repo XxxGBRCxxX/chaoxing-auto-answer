@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>超星自动答题</title>
+<title>学习通学习助手</title>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 12px; width: 380px; font: 13px/1.5 system-ui, "Microsoft YaHei", sans-serif; color: #111827; background: #f8fafc; }
@@ -35,7 +35,7 @@
 </style>
 </head>
 <body>
-  <h1>超星自动答题</h1>
+  <h1>学习通学习助手</h1>
 
   <div class="card">
     <h2>AI 通道 <span class="badge" id="aiBadge">未配置</span></h2>
@@ -80,12 +80,13 @@
 
   <div class="card">
     <h2>页面</h2>
-    <label class="chk"><input type="checkbox" id="autoShow" checked>进入超星页面自动显示悬浮球（Alt+A 也可开关面板）</label>
+    <label class="chk"><input type="checkbox" id="autoShow" checked>进入学习通页面自动显示悬浮球（Alt+A 也可开关面板）</label>
+    <label class="chk"><input type="checkbox" id="studyExplain" checked>每题显示 AI 解析（在题目下方，可随时开关）</label>
     <div class="row">
       <button class="pri" id="openPanel">在超星页面打开 / 收起答题面板</button>
     </div>
     <div class="aimsg" id="pageMsg"></div>
-    <div class="hint">答题模式（题库+AI复核 / 纯AI+AI复核 / 仅题库）和自动提交开关在页面面板里选。</div>
+    <div class="hint">每题右侧有「AI做题 / 提供思路 / 生成例题 / 笔记」；答题模式、自动提交在页面面板里选。</div>
   </div>
 
   <script src="lib/answers.js"></script>

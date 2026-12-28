@@ -95,6 +95,7 @@
     if (el) {
       const imgs = Array.from(el.querySelectorAll('img'));
       for (const im of imgs) {
+        if (im.closest && im.closest('[data-cxz-ui]')) continue;
         if (isNoiseImg(im)) continue;
         const url = String(im.currentSrc || im.src || im.getAttribute('data-src') || '');
         if (!/^https?:\/\//i.test(url) || seen[url]) continue;
@@ -177,6 +178,7 @@
     function pick(sel, allowKeyOnly) {
       let best = null, bestLen = 1e9;
       Array.from(el.querySelectorAll(sel)).forEach(function (c) {
+        if (c.closest && c.closest('[data-cxz-ui]')) return;
         const raw = norm(c.innerText);
         const t = A.squeeze(raw);
         if (!t) return;
@@ -244,7 +246,7 @@
     const vals = (texts || []).map(function (t) { return String(t == null ? '' : t); }).filter(Boolean);
     if (!vals.length) return false;
     const fields = Array.from(el.querySelectorAll('textarea, input[type=text], input[type=""], input:not([type]), [contenteditable="true"], .eidtDiv'))
-      .filter(function (f) { return !f.disabled && !f.readOnly && f.offsetParent !== null; });
+      .filter(function (f) { return !f.disabled && !f.readOnly && f.offsetParent !== null && !(f.closest && f.closest('[data-cxz-ui]')); });
     let done = 0;
     if (fields.length) {
       fields.forEach(function (f, i) {
@@ -478,6 +480,15 @@
     if (stopBtn) stopBtn.onclick = function () { stopFlag = true; view.msg = '正在停止（当前题答完即停）…'; paint(); };
     const subBtn = sr.querySelector('[data-ref="svSubmitBtn"]');
     if (subBtn) subBtn.onclick = function () { submitPaper(); };
+    const expChk = sr.querySelector('[data-ref="svExplain"]');
+    if (expChk) expChk.onchange = function () {
+      try { chrome.storage.local.set({ cxzStudyExplain: !!expChk.checked }); } catch (e) { /* 忽略 */ }
+      if (window.__CXZ_STUDY_UI && window.__CXZ_STUDY_UI.applyExplain) window.__CXZ_STUDY_UI.applyExplain();
+    };
+    const chkBtn = sr.querySelector('[data-ref="svCheckBtn"]');
+    if (chkBtn) chkBtn.onclick = function () {
+      if (window.__CXZ_STUDY_UI && window.__CXZ_STUDY_UI.checkAll) window.__CXZ_STUDY_UI.checkAll();
+    };
     paint();
   }
 

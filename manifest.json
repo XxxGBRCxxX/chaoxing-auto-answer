@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "超星自动答题",
-  "version": "1.0.0",
-  "description": "超星学习通考试 / 作业自动答题：题库 + AI 双验证（河工大AI 学号密码 或 OpenAI 兼容接口），支持题干/选项带图的图片题（图片随题一起发给 AI），逐题填回页面，可选自动提交",
+  "name": "学习通学习助手",
+  "version": "2.0.0",
+  "description": "学习通考试 / 作业 / 章节自测学习助手：每题旁 AI 做题、AI 解析、分步思路、生成例题、笔记与知识点总结；检查整页已做题；题库 + AI 双验证，支持带图题目（图片随题发给 AI）",
   "minimum_chrome_version": "111",
   "permissions": [
     "storage"
@@ -15,7 +15,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "超星自动答题",
+    "default_title": "学习通学习助手",
     "default_popup": "popup.html"
   },
   "content_scripts": [
@@ -25,9 +25,12 @@
       ],
       "js": [
         "lib/answers.js",
+        "lib/study.js",
+        "lib/md.js",
         "content/extract.js",
         "content/ui.js",
         "content/solver.js",
+        "content/study.js",
         "content/main.js"
       ],
       "run_at": "document_idle",

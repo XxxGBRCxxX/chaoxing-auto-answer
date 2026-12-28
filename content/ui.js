@@ -56,9 +56,9 @@
   ].join('');
 
   var HTML =
-    '<div class="fab" data-ref="fab" title="超星自动答题（Alt+A 开关面板）">✍<span class="badge" data-ref="badge">0</span></div>' +
+    '<div class="fab" data-ref="fab" title="学习通学习助手（Alt+A 开关面板）">✍<span class="badge" data-ref="badge">0</span></div>' +
     '<div class="panel" data-ref="panel">' +
-      '<div class="hd"><span class="t">超星自动答题</span>' +
+      '<div class="hd"><span class="t">学习通学习助手</span>' +
         '<button data-ref="min" title="收起">—</button><button data-ref="close" title="关闭">×</button></div>' +
       '<div class="bd">' +
         '<div class="row">' +
@@ -67,12 +67,14 @@
           '<button class="smode" data-smode="bank">仅题库</button>' +
         '</div>' +
         '<div class="tip" data-ref="svTip">先查题库，命中后交 AI 复核；没命中由 AI 作答再复核。图片题的图会随题一起发给 AI。</div>' +
+        '<label class="chk"><input type="checkbox" data-ref="svExplain" checked>每题显示 AI 解析（在题目下方，可随时开关）</label>' +
         '<label class="chk"><input type="checkbox" data-ref="svAuto">答完所有题后自动点「提交 / 交卷」（不会替你确认弹窗）</label>' +
         '<div class="info" data-ref="svInfo"></div>' +
         '<div class="btns">' +
           '<button class="btn" data-ref="svScanBtn">扫描题目</button>' +
           '<button class="btn pri" data-ref="svRunBtn">开始自动答题</button>' +
           '<button class="btn" data-ref="svStopBtn">停止</button>' +
+          '<button class="btn" data-ref="svCheckBtn">检查整页已做题</button>' +
           '<button class="btn dan" data-ref="svSubmitBtn">提交试卷</button>' +
         '</div>' +
         '<div class="msg" data-ref="svMsg"></div>' +
@@ -141,6 +143,12 @@
   window.__CXZ_ANS_UI = {
     mount: mount, toggle: toggle, show: show, hide: hide,
     toast: toast, setBadge: setBadge,
+    setMsg: function (t) {
+      var h = document.getElementById(HOST_ID);
+      if (!h || !h.shadowRoot) return;
+      var m = h.shadowRoot.querySelector('[data-ref="svMsg"]');
+      if (m) m.textContent = String(t == null ? '' : t);
+    },
     isOpen: function () {
       var h = document.getElementById(HOST_ID);
       if (!h) return false;

@@ -1,4 +1,4 @@
-/* 超星自动答题 · 工具栏弹窗：AI 通道（工大AI / OpenAI 兼容）、题库导入、页面开关 */
+/* 学习通学习助手 · 工具栏弹窗：AI 通道（工大AI / OpenAI 兼容）、题库导入、页面开关 */
 (function () {
   'use strict';
 
@@ -164,6 +164,21 @@
   });
   $('autoShow').onchange = function () {
     chrome.storage.local.set({ cxzAnsAutoShow: !!this.checked });
+  };
+
+  chrome.storage.local.get({ cxzStudyExplain: true }, (c) => {
+    $('studyExplain').checked = c.cxzStudyExplain !== false;
+  });
+  $('studyExplain').onchange = function () {
+    const on = !!this.checked;
+    chrome.storage.local.set({ cxzStudyExplain: on });
+    try {
+      chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+        const tab = tabs && tabs[0];
+        if (!tab || !/chaoxing\.com/i.test(tab.url || '')) return;
+        chrome.tabs.sendMessage(tab.id, { type: 'CXZ_STUDY_EXPLAIN' }, function () { void chrome.runtime.lastError; });
+      });
+    } catch (e) { /* 忽略 */ }
   };
 
   $('openPanel').onclick = function () {

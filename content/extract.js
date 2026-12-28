@@ -58,6 +58,7 @@
       if (n.nodeType === 3) { out += n.nodeValue; return; }
       if (n.nodeType !== 1) return;
       const tag = n.tagName;
+      if (n.hasAttribute && n.hasAttribute('data-cxz-ui')) return;
       if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT') return;
       if (tag === 'BR') { out += '\n'; return; }
       if (tag === 'IMG') {
@@ -359,6 +360,7 @@
        已批阅的页面常常是「只读的输入框」或 contenteditable 富文本框。 */
     const blanks = [];
     el.querySelectorAll('input, textarea, [contenteditable="true"], [contenteditable=""]').forEach((n) => {
+      if (n.closest && n.closest('[data-cxz-ui]')) return;
       const tag = n.tagName;
       if (tag === 'INPUT') {
         const t = String(n.type || 'text').toLowerCase();

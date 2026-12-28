@@ -1,4 +1,4 @@
-/* 超星自动答题 · 内容脚本入口：挂悬浮球 / Alt+A 开关面板 / 角标显示题目数 */
+/* 学习通学习助手 · 内容脚本入口：挂悬浮球 / Alt+A 开关面板 / 每题学习面板 / 角标显示题目数 */
 (function () {
   'use strict';
 
@@ -16,12 +16,54 @@
     } catch (e) { return 0; }
   }
 
+  var studyObserver = null;
+  var studyTimer = 0;
+
+  function syncExplainCheck() {
+    try {
+      chrome.storage.local.get({ cxzStudyExplain: true }, function (c) {
+        var host = document.getElementById('__cxz_ans_host');
+        var sr = host && host.shadowRoot;
+        var chk = sr && sr.querySelector('[data-ref="svExplain"]');
+        if (chk) chk.checked = !(c && c.cxzStudyExplain === false);
+      });
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function refreshStudy() {
+    var St = window.__CXZ_STUDY_UI;
+    if (!St || typeof St.refresh !== 'function') return;
+    try {
+      St.refresh();
+      var n = scanCount();
+      var U = window.__CXZ_ANS_UI;
+      if (U && n > 0) U.setBadge(n);
+    } catch (e) { /* 忽略 */ }
+  }
+
+  function watchStudy() {
+    if (studyObserver || typeof MutationObserver !== 'function') { refreshStudy(); return; }
+    var root = document.body || document.documentElement;
+    if (!root) return;
+    studyObserver = new MutationObserver(function () {
+      if (studyTimer) return;
+      studyTimer = setTimeout(function () {
+        studyTimer = 0;
+        refreshStudy();
+      }, 350);
+    });
+    studyObserver.observe(root, { childList: true, subtree: true });
+  }
+
   function mountAll() {
     var U = window.__CXZ_ANS_UI;
     var S = window.__CXZ_SOLVER;
     if (!U) return;
     U.mount();
     if (S && typeof S.bindUI === 'function') S.bindUI();
+    syncExplainCheck();
+    refreshStudy();
+    watchStudy();
     var n = scanCount();
     if (n > 0) {
       U.setBadge(n);
@@ -50,11 +92,19 @@
       if (U.isOpen()) {
         var S = window.__CXZ_SOLVER;
         if (S && typeof S.bindUI === 'function') S.bindUI();
+        syncExplainCheck();
+        refreshStudy();
       }
     }
   }, true);
 
   chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
+    if (msg && msg.type === 'CXZ_STUDY_EXPLAIN') {
+      syncExplainCheck();
+      refreshStudy();
+      reply({ ok: true });
+      return;
+    }
     if (!msg || msg.type !== 'CXZ_ANS_TOGGLE') return;
     var U = window.__CXZ_ANS_UI;
     if (!U) { reply({ ok: false, error: '页面还没加载好，刷新页面重试' }); return; }
@@ -62,6 +112,8 @@
     if (open) {
       var S = window.__CXZ_SOLVER;
       if (S && typeof S.bindUI === 'function') S.bindUI();
+      syncExplainCheck();
+      refreshStudy();
     }
     reply({ ok: true, open: open });
   });
