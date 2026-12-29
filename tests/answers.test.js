@@ -27,56 +27,19 @@ ok(A.typeOf({ type: '' }) === '' || A.typeOf({ type: '' }) === 'single', 'typeOf
 eq(A.normStem('1. 下列说法正确的是（ ）'), A.normStem('下列说法正确的是'), 'normStem 去题号');
 eq(A.normStem('（2）下列说法正确的是'), A.normStem('下列说法正确的是'), 'normStem 去（2）');
 
-/* ---- 题库解析 ---- */
+/* ---- 答案形态工具（未配题库后只保留通用函数） ---- */
 {
-  const r = A.parseBank(JSON.stringify({
-    name: '高数题库', subject: '高数',
-    questions: [
-      { type: 'single', stem: '1. 极限 lim x→0 sin x / x 等于', options: [{ key: 'A', text: '0' }, { key: 'B', text: '1' }], answer: 'B' },
-      { type: 'judge', stem: '函数可导必连续', answer: '对' },
-      { type: 'blank', stem: '1+1=___', answer: '2' }
-    ]
-  }));
-  ok(r.ok, 'parseBank ok');
-  eq(r.items.length, 3, 'parseBank items');
-  eq(r.name, '高数题库', 'parseBank name');
-}
-ok(!A.parseBank('not json').ok, 'parseBank 非 JSON');
-ok(!A.parseBank('{"questions":[]}').ok, 'parseBank 空题目');
-
-/* ---- 题库匹配 + 取答案 ---- */
-{
-  const banks = [{
-    name: '题库A',
-    items: [{
-      type: 'single', stem: '极限 lim x→0 sin x / x 等于',
-      options: [{ key: 'A', text: '0' }, { key: 'B', text: '1' }], answer: 'B'
-    }]
-  }];
-  const q = { type: 'single', stem: '1、极限 lim x→0 sin x / x 等于', options: [{ key: 'A', text: '0' }, { key: 'B', text: '1' }] };
-  const hit = A.matchBank(q, banks);
-  ok(!!hit, 'matchBank 命中');
-  eq(hit && hit.bankName, '题库A', 'matchBank 题库名');
-  const ans = A.bankAnswer(hit.item, q);
-  eq(ans.keys, 'B', 'bankAnswer 选项字母');
-  ok(A.hasAnswer(ans), 'hasAnswer');
-  eq(A.displayOf(ans), 'B', 'displayOf');
-  eq(A.answerTextOf(ans), 'B', 'answerTextOf');
-  const none = A.matchBank({ type: 'single', stem: '完全不相干的一道题', options: [] }, banks);
-  eq(none, null, 'matchBank 不命中');
-}
-
-/* ---- 题库答案 → 判断/填空/简答 ---- */
-{
+  const a1 = { keys: 'B', texts: [], kind: 'choice' };
+  ok(A.hasAnswer(a1), 'hasAnswer 选项');
+  eq(A.displayOf(a1), 'B', 'displayOf');
+  eq(A.answerTextOf(a1), 'B', 'answerTextOf');
   const qj = { type: 'judge', stem: '函数可导必连续', options: [{ key: 'A', text: '对' }, { key: 'B', text: '错' }] };
-  const aj = A.bankAnswer({ type: 'judge', answer: '对' }, qj);
-  eq(aj.keys, 'A', '判断题 对 → A');
-  const qb = { type: 'blank', stem: '1+1=___' };
-  const ab = A.bankAnswer({ type: 'blank', answer: '2' }, qb);
-  eq(ab.texts[0], '2', '填空题文本');
-  const qs = { type: 'short', stem: '简述极限定义' };
-  const as = A.bankAnswer({ type: 'short', answer: '略' }, qs);
-  eq(as.texts[0], '略', '简答题文本');
+  eq(A.judgeKeys('对', qj).keys, 'A', '判断题 对 → A');
+  ok(!A.hasAnswer({ keys: '', texts: [] }), 'hasAnswer 空答案');
+  const tb = A.toAnswer('2', { type: 'blank', stem: '1+1=___' });
+  eq(tb.texts[0], '2', 'toAnswer 填空题文本');
+  const ts = A.toAnswer('略', { type: 'short', stem: '简述极限定义' });
+  eq(ts.texts[0], '略', 'toAnswer 简答题文本');
 }
 
 /* ---- AI 提示词 + 回包解析 ---- */

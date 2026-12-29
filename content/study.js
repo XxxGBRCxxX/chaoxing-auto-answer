@@ -128,10 +128,14 @@
 
   function floatingToast(text) {
     try {
-      const d = document.createElement('div');
+      let doc = document;
+      let topDoc = null;
+      try { if (window.top && window.top !== window && window.top.document && window.top.document.body) topDoc = window.top.document; } catch (e) { topDoc = null; }
+      if (topDoc) doc = topDoc;
+      const d = doc.createElement('div');
       d.className = 'cxz-toast';
       d.textContent = String(text || '');
-      (document.body || document.documentElement).appendChild(d);
+      (doc.body || doc.documentElement).appendChild(d);
       setTimeout(function () { try { d.remove(); } catch (e) { /* 忽略 */ } }, 3200);
     } catch (e) { /* 忽略 */ }
   }
@@ -422,6 +426,9 @@
       '<div class="cxz-bar">' +
         '<button type="button" class="cxz-btn cxz-pri" data-act="solve">AI答题</button>' +
         '<button type="button" class="cxz-btn" data-act="checkq">检查</button>' +
+        '<button type="button" class="cxz-btn" data-act="hint">提供思路</button>' +
+        '<button type="button" class="cxz-btn" data-act="example">生成例题</button>' +
+        '<button type="button" class="cxz-btn" data-act="note">笔记</button>' +
       '</div>' +
       '<div class="cxz-ans"></div>';
 
@@ -489,22 +496,11 @@
 
   /* ---------------- 检查（只查已做的题） ---------------- */
 
-  async function judgePair(pair, mine, ai, banks) {
+  async function judgePair(pair, mine, ai) {
     let res = null;
     if (pair.q.correct) {
       const cmp = S.compareWithCorrect(pair.q, mine);
       if (cmp) res = { correct: cmp === 'right', reason: '', answer: pair.q.correct };
-    }
-    if (!res) {
-      const hit = window.CXZ_ANSWERS.matchBank(pair.q, banks);
-      if (hit) {
-        const ans = window.CXZ_ANSWERS.bankAnswer(hit.item, pair.q);
-        if (window.CXZ_ANSWERS.hasAnswer(ans)) {
-          const cand = window.CXZ_ANSWERS.answerTextOf(ans);
-          const cmp = S.compareWithCorrect({ type: pair.q.type, options: pair.q.options, correct: cand }, mine);
-          if (cmp) res = { correct: cmp === 'right', reason: '对照题库「' + hit.bankName + '」', answer: cand };
-        }
-      }
     }
     if (!res && ai) {
       try {
@@ -536,12 +532,10 @@
     renderAns(st);
     try {
       const ai = await aiConfig();
-      const banksRaw = await storageGet('cxzBanks', []);
-      const banks = (banksRaw || []).filter(function (b) { return b && Array.isArray(b.items); });
-      const res = await judgePair(st.pair, mine, ai, banks);
+      const res = await judgePair(st.pair, mine, ai);
       st.ansMsg = '';
       if (!res) {
-        st.ansMsg = '无法判断（没配 AI 且题库未命中）';
+        st.ansMsg = '无法判断（没配 AI 通道）';
         renderAns(st);
         return;
       }
@@ -558,8 +552,6 @@
     if (!pairs.length) { floatingToast('没找到题目'); return { total: 0, checked: 0, right: 0, wrong: 0, skipped: 0 }; }
 
     const ai = await aiConfig();
-    const banksRaw = await storageGet('cxzBanks', []);
-    const banks = (banksRaw || []).filter(function (b) { return b && Array.isArray(b.items); });
 
     let checked = 0, right = 0, wrong = 0, skipped = 0;
     for (let i = 0; i < pairs.length; i++) {
@@ -573,10 +565,10 @@
       st.ansMsg = '正在检查…';
       renderAns(st);
 
-      const res = await judgePair(pair, mine, ai, banks);
+      const res = await judgePair(pair, mine, ai);
       st.ansMsg = '';
       if (!res) {
-        st.ansMsg = '无法判断（没配 AI 且题库未命中）';
+        st.ansMsg = '无法判断（没配 AI 通道）';
         renderAns(st);
         continue;
       }

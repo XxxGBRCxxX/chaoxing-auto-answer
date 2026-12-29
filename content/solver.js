@@ -1,11 +1,8 @@
-/* 超星自动答题：读题 → 题库匹配 → AI 作答 / AI 复核（图片题把题干/选项里的图一起发给 AI）→ 填回页面 → 可选自动提交
+/* 学习通学习助手：读题 → AI 作答 → AI 复核（图片题把题干/选项里的图一起发给 AI）→ 填回页面 → 可选自动提交
  *
- * 两种主模式：
- *   bank-ai  先查题库；命中就交 AI 复核，没命中由 AI 作答再复核
- *   ai-ai    纯 AI 作答，再让 AI 复核自己
- *   bank     只查题库（不调 AI）
- * AI 通道在工具栏弹窗里配（工大AI 学号密码 / OpenAI 兼容接口），题库也那边导入。
+ * AI 通道在工具栏弹窗里配（工大AI 学号密码 / OpenAI 兼容接口）。
  * 所有 AI 请求都经 background.js 的 CXZ_ANS_AI 消息发出（绕开页面 CSP）。
+ * 作业页、考试页、章节自测（三层同源 iframe 内嵌）共用这一份脚本。
  */
 (function () {
   'use strict';
@@ -15,7 +12,7 @@
 
   let running = false;
   let stopFlag = false;
-  let view = { results: [], msg: '', mode: 'bank-ai' };
+  let view = { results: [], msg: '' };
 
   function norm(s) { return String(s == null ? '' : s).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim(); }
 
@@ -373,12 +370,43 @@
     return { ok: false, error: '答案为空' };
   }
 
+  /* 同源 iframe 一起找（作业页 / 章节自测的提交按钮和确认弹窗可能在父页或子帧里） */
+  function searchDocs() {
+    const docs = [];
+    function walk(d) {
+      if (!d || docs.indexOf(d) >= 0) return;
+      docs.push(d);
+      try {
+        const fs = d.querySelectorAll('iframe, frame');
+        for (const f of fs) {
+          try { if (f.contentDocument) walk(f.contentDocument); } catch (e) { /* 跨域 */ }
+        }
+      } catch (e) { /* 忽略 */ }
+    }
+    let top = document;
+    try { if (window.top && window.top.document) top = window.top.document; } catch (e) { /* 跨域 */ }
+    walk(top);
+    walk(document);
+    return docs;
+  }
+
+  function visibleInDoc(c) {
+    try {
+      if (c.offsetParent === null) return false;
+      const r = c.getBoundingClientRect();
+      return !!(r.width && r.height);
+    } catch (e) { return false; }
+  }
+
   function findSubmitButton() {
     const re = /^(提\s*交|交\s*卷|提交答案|提交作业|保存并提交|提交试卷|提交考试|交卷并查看结果)$/;
-    const cands = Array.from(document.querySelectorAll('button, a, input[type=button], input[type=submit], div[onclick], span[onclick]'));
-    for (const c of cands) {
-      const t = norm(c.innerText || c.value || '');
-      if (t && re.test(t) && c.offsetParent !== null) return c;
+    for (const d of searchDocs()) {
+      let cands = [];
+      try { cands = Array.from(d.querySelectorAll('button, a, input[type=button], input[type=submit], div[onclick], span[onclick]')); } catch (e) { continue; }
+      for (const c of cands) {
+        const t = norm(c.innerText || c.value || '');
+        if (t && re.test(t) && c.offsetParent !== null) return c;
+      }
     }
     return null;
   }
@@ -414,8 +442,6 @@
     stopFlag = false;
     view.results = [];
     const sr = shadowRoot();
-    const modeBtn = sr ? sr.querySelector('[data-smode].on') : null;
-    const mode = modeBtn ? modeBtn.dataset.smode : (view.mode || 'bank-ai');
     const autoChk = sr ? sr.querySelector('[data-ref="svAuto"]') : null;
     const autoSubmit = !!(autoChk && autoChk.checked);
     const explainOn = (await storageGet('cxzStudyExplain', true)) !== false;
@@ -424,28 +450,18 @@
     const STU = window.CXZ_STUDY;
 
     const ai = await storageGet('cxzAI', null);
-    const banksRaw = await storageGet('cxzBanks', []);
-    const banks = (banksRaw || []).filter(function (b) { return b && Array.isArray(b.items); });
-    const bankCount = banks.reduce(function (a, b) { return a + b.items.length; }, 0);
     const aiOn = !!(ai && (ai.vendor === 'haut' ? (ai.hautUser && ai.hautPass) : (ai.baseUrl && ai.model)));
-    const useAI = mode !== 'bank';
-    if (useAI && !aiOn) {
+    if (!aiOn) {
       view.msg = '没配 AI 通道：到工具栏弹窗填「工大AI」学号密码，或 OpenAI 兼容接口，再点开始。';
       view.results = [];
       paint();
       running = false;
       return;
     }
-    if (mode !== 'ai-ai' && !bankCount && !aiOn) {
-      view.msg = '题库是空的，也没配 AI 通道。';
-      paint();
-      running = false;
-      return;
-    }
 
     const pairs = scanPairs();
-    view.info = '识别到 ' + pairs.length + ' 题 · 题库 ' + bankCount + ' 题 · AI ' + (aiOn ? (ai.vendor === 'haut' ? '工大AI' : 'OpenAI兼容') : '未配置');
-    view.msg = '开始答题（' + (mode === 'bank-ai' ? '题库+AI复核' : mode === 'ai-ai' ? '纯AI+AI复核' : '仅题库') + '）…';
+    view.info = '识别到 ' + pairs.length + ' 题 · AI ' + (ai.vendor === 'haut' ? '工大AI' : 'OpenAI兼容');
+    view.msg = '开始答题（AI 作答 + AI 复核）…';
     paint();
 
     for (let i = 0; i < pairs.length; i++) {
@@ -460,40 +476,25 @@
         const imgInfo = collectImages(pair);
         const qAsk = imgInfo.images.length ? imgInfo.qImage : q;
         const askPrefix = imgInfo.imagesNote || '';
-        let ans = null;
-        let src = '';
-        const bank = mode !== 'ai-ai' ? A.matchBank(q, banks) : null;
-        if (bank) {
-          ans = A.bankAnswer(bank.item, q);
-          if (A.hasAnswer(ans)) src = '题库「' + bank.bankName + '」';
-          else ans = null;
-        }
-        if (!ans) {
-          if (!aiOn) { rec.error = '题库未命中'; rec.source = '仅题库'; view.results.push(rec); paint(); continue; }
-          const r1 = await askAI(askPrefix + A.buildAnswerPrompt(qAsk), imgInfo.images);
-          if (!r1 || !r1.ok) throw new Error((r1 && r1.error) || 'AI 作答失败');
-          ans = A.aiAnswerFrom(r1.text, q);
-          if (!ans) throw new Error('AI 作答没给出可用答案');
-          src = (mode === 'ai-ai' ? 'AI作答' : 'AI作答(题库未命中)');
-        }
-        if (useAI) {
-          const cand = A.answerTextOf(ans);
-          const rv = await askAI(askPrefix + A.buildReviewPrompt(qAsk, cand), imgInfo.images);
-          if (rv && rv.ok) {
-            const rvx = A.reviewFrom(rv.text, q);
-            if (rvx.verdict === 'fix' && rvx.answer && !A.sameAnswer(rvx.answer, ans)) {
-              ans = rvx.answer;
-              src += ' → AI纠正';
-            } else if (rvx.verdict === 'ok' || (rvx.answer && A.sameAnswer(rvx.answer, ans))) {
-              src += ' · AI复核✓';
-            } else {
-              src += ' · AI复核:' + (rvx.reason || '未表态');
-            }
+        const r1 = await askAI(askPrefix + A.buildAnswerPrompt(qAsk), imgInfo.images);
+        if (!r1 || !r1.ok) throw new Error((r1 && r1.error) || 'AI 作答失败');
+        let ans = A.aiAnswerFrom(r1.text, q);
+        if (!ans) throw new Error('AI 作答没给出可用答案');
+        let src = 'AI作答';
+        const cand = A.answerTextOf(ans);
+        const rv = await askAI(askPrefix + A.buildReviewPrompt(qAsk, cand), imgInfo.images);
+        if (rv && rv.ok) {
+          const rvx = A.reviewFrom(rv.text, q);
+          if (rvx.verdict === 'fix' && rvx.answer && !A.sameAnswer(rvx.answer, ans)) {
+            ans = rvx.answer;
+            src += ' → AI纠正';
+          } else if (rvx.verdict === 'ok' || (rvx.answer && A.sameAnswer(rvx.answer, ans))) {
+            src += ' · AI复核✓';
           } else {
-            src += ' · 复核失败';
+            src += ' · AI复核:' + (rvx.reason || '未表态');
           }
         } else {
-          src += '（未复核）';
+          src += ' · 复核失败';
         }
         if (imgInfo.images.length) src += ' · 带图' + imgInfo.images.length + '张';
         rec.answer = A.displayOf(ans);
@@ -539,17 +540,18 @@
 
   function findConfirmButton(exclude) {
     const re = /^(确\s*定|确\s*认|确\s*认提\s*交|确\s*定提\s*交|是|是的|好|好的|OK|ok)$/;
-    const cands = Array.from(document.querySelectorAll('button, a, input[type=button], input[type=submit], div[onclick], span[onclick], .layui-layer-btn0, .el-button--primary'));
     let pick = null;
-    for (const c of cands) {
-      if (c === exclude) continue;
-      if (c.closest && c.closest('#__cxz_ans_host')) continue;
-      const t = norm(c.innerText || c.value || '');
-      if (!t || !re.test(t)) continue;
-      if (c.offsetParent === null) continue;
-      const r = c.getBoundingClientRect();
-      if (!r.width || !r.height) continue;
-      pick = c;
+    for (const d of searchDocs()) {
+      let cands = [];
+      try { cands = Array.from(d.querySelectorAll('button, a, input[type=button], input[type=submit], div[onclick], span[onclick], .layui-layer-btn0, .el-button--primary')); } catch (e) { continue; }
+      for (const c of cands) {
+        if (c === exclude) continue;
+        if (c.closest && c.closest('#__cxz_ans_host')) continue;
+        const t = norm(c.innerText || c.value || '');
+        if (!t || !re.test(t)) continue;
+        if (!visibleInDoc(c)) continue;
+        pick = c;
+      }
     }
     return pick;
   }
@@ -585,25 +587,10 @@
   function bindUI() {
     const sr = shadowRoot();
     if (!sr) return;
-    const modeBtns = sr.querySelectorAll('[data-smode]');
-    modeBtns.forEach(function (b) {
-      b.onclick = function () {
-        modeBtns.forEach(function (x) { x.classList.toggle('on', x === b); });
-        view.mode = b.dataset.smode;
-        const tip = sr.querySelector('[data-ref="svTip"]');
-        if (tip) tip.textContent = b.dataset.smode === 'ai-ai'
-          ? '每题先让 AI 作答，再让 AI 复核自己（复核与原答案不一致就用复核答案）。'
-          : b.dataset.smode === 'bank'
-            ? '只查导进来的题库，不调用 AI。'
-            : '先查题库，命中后交 AI 复核；没命中由 AI 作答再复核。';
-      };
-    });
     const scanBtn = sr.querySelector('[data-ref="svScanBtn"]');
-    if (scanBtn) scanBtn.onclick = async function () {
+    if (scanBtn) scanBtn.onclick = function () {
       const pairs = scanPairs();
-      const banksRaw = await storageGet('cxzBanks', []);
-      const n = (banksRaw || []).reduce(function (a, b) { return a + ((b && b.items) ? b.items.length : 0); }, 0);
-      view.info = '识别到 ' + pairs.length + ' 题 · 题库 ' + n + ' 题';
+      view.info = '识别到 ' + pairs.length + ' 题';
       view.results = pairs.map(function (p) { return { no: p.q.no, stem: norm(p.q.stem).slice(0, 36), answer: '', source: '', filled: false, error: '未答' }; });
       view.msg = '已扫描 ' + pairs.length + ' 题。';
       paint();

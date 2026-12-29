@@ -19,10 +19,16 @@
   var studyObserver = null;
   var studyTimer = 0;
 
+  function findHost() {
+    var U = window.__CXZ_ANS_UI;
+    if (U && typeof U.hostEl === 'function') { try { return U.hostEl(); } catch (e) { /* 忽略 */ } }
+    return document.getElementById('__cxz_ans_host');
+  }
+
   function syncExplainCheck() {
     try {
       chrome.storage.local.get({ cxzStudyExplain: true, cxzAutoSelect: true, cxzAutoClear: true }, function (c) {
-        var host = document.getElementById('__cxz_ans_host');
+        var host = findHost();
         var sr = host && host.shadowRoot;
         if (!sr) return;
         var chk = sr.querySelector('[data-ref="svExplain"]');
@@ -76,8 +82,15 @@
     }
   }
 
+  function isTopFrame() {
+    try { return window.top === window; } catch (e) { return true; }
+  }
+
   ready(function () {
     if (/passport|sso|login/i.test(location.pathname + location.search)) return;
+    /* all_frames：章节自测的题目在子帧里。没有题的子帧一律不挂（顶层无题页也不挂，
+       等有题的子帧把宿主挂到顶层文档后，顶层脚本照样能开关同一块面板）。 */
+    if (!isTopFrame() && scanCount() === 0) return;
     try {
       chrome.storage.local.get({ cxzAnsAutoShow: true }, function (c) {
         if (c && c.cxzAnsAutoShow === false) return;
@@ -88,11 +101,17 @@
     }
   });
 
+  function hasPanel() {
+    var U = window.__CXZ_ANS_UI;
+    if (!U) return false;
+    try { return typeof U.hasHost === 'function' ? !!U.hasHost() : !!document.getElementById('__cxz_ans_host'); } catch (e) { return false; }
+  }
+
   document.addEventListener('keydown', function (e) {
     if (e.altKey && (e.key === 'a' || e.key === 'A') && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       var U = window.__CXZ_ANS_UI;
-      if (!U) return;
+      if (!U || !hasPanel()) return;
       U.toggle();
       if (U.isOpen()) {
         var S = window.__CXZ_SOLVER;
@@ -113,6 +132,7 @@
     if (!msg || msg.type !== 'CXZ_ANS_TOGGLE') return;
     var U = window.__CXZ_ANS_UI;
     if (!U) { reply({ ok: false, error: '页面还没加载好，刷新页面重试' }); return; }
+    if (!hasPanel()) { reply({ ok: false, error: '当前页面没有答题面板（先进作业 / 章节自测页，或刷新一下页面）' }); return; }
     var open = U.toggle();
     if (open) {
       var S = window.__CXZ_SOLVER;

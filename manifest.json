@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "学习通学习助手",
-  "version": "2.1.0",
-  "description": "学习通考试 / 作业 / 章节自测学习助手：每题旁 AI 答题与 AI 解析（答完同步生成、放在答案下方）；检查已做题对错；自动选择正确选项、自动清除已选、进度显示、提交自动确认弹窗；题库 + AI 双验证，支持带图题目（图片随题发给 AI）",
+  "version": "2.2.0",
+  "description": "学习通考试 / 作业 / 章节自测学习助手：每题旁 AI 答题、提供思路、生成例题、笔记与 AI 解析；检查已做题对错；自动选择正确选项、自动清除已选、进度显示、提交自动确认弹窗；支持带图题目（图片随题发给 AI）与章节自测内嵌页",
   "minimum_chrome_version": "111",
   "permissions": [
     "storage"
@@ -34,7 +34,7 @@
         "content/main.js"
       ],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true
     }
   ],
   "options_page": "popup.html"

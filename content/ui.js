@@ -1,7 +1,8 @@
-/* 超星自动答题 · 页面悬浮球 + 答题面板（Shadow DOM，独立于宿主页样式）
- * 宿主 id = __cxz_ans_host；面板里的控件用 data-ref 暴露给 solver.js：
+/* 学习通学习助手 · 页面悬浮球 + 答题面板（Shadow DOM，独立于宿主页样式）
+ * 宿主 id = __cxz_ans_host。在章节自测这种同源 iframe 里，宿主会挂到顶层文档，
+ * 悬浮球才不会被关在 iframe 的底部（iframe 比视口高）。
+ * 面板里的控件用 data-ref 暴露给 solver.js：
  *   svInfo svMsg svList svTip svScanBtn svRunBtn svStopBtn svSubmitBtn svAuto
- *   三颗模式按钮 [data-smode] = bank-ai / ai-ai / bank
  */
 (function () {
   'use strict';
@@ -27,9 +28,6 @@
     '.hd button:hover{background:rgba(255,255,255,.32)}',
     '.bd{padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow:auto}',
     '.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}',
-    '.smode{flex:1;min-width:96px;padding:6px 4px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:8px;',
-    'cursor:pointer;font:600 12px/1.2 system-ui,sans-serif}',
-    '.smode.on{background:#2563eb;border-color:#2563eb;color:#fff}',
     '.tip{color:#64748b;font-size:11.5px;min-height:16px}',
     '.info{color:#1d4ed8;font-size:12px;font-weight:600}',
     '.btns{display:flex;gap:6px;flex-wrap:wrap}',
@@ -66,12 +64,7 @@
       '<div class="hd"><span class="t">学习通学习助手</span>' +
         '<button data-ref="min" title="收起">—</button><button data-ref="close" title="关闭">×</button></div>' +
       '<div class="bd">' +
-        '<div class="row">' +
-          '<button class="smode on" data-smode="bank-ai">题库+AI复核</button>' +
-          '<button class="smode" data-smode="ai-ai">纯AI+AI复核</button>' +
-          '<button class="smode" data-smode="bank">仅题库</button>' +
-        '</div>' +
-        '<div class="tip" data-ref="svTip">先查题库，命中后交 AI 复核；没命中由 AI 作答再复核。图片题的图会随题一起发给 AI。</div>' +
+        '<div class="tip" data-ref="svTip">每题先让 AI 作答，再让 AI 复核（复核与原答案不一致就用复核答案）。图片题的图会随题一起发给 AI。</div>' +
         '<label class="chk"><input type="checkbox" data-ref="svExplain" checked>自动解析：答完自动生成该题解析（放在 AI 答案下方）</label>' +
         '<label class="chk"><input type="checkbox" data-ref="svAutoSelect" checked>自动选择正确选项（AI答题后自动点选页面）</label>' +
         '<label class="chk"><input type="checkbox" data-ref="svAutoClear" checked>自动清除已选的选项（再作答前先取消原已选）</label>' +
@@ -90,20 +83,37 @@
       '</div>' +
     '</div>';
 
+  function hostDoc() {
+    try {
+      if (window.top && window.top !== window && window.top.document && window.top.document.documentElement) return window.top.document;
+    } catch (e) { /* 跨域 iframe 用本文档 */ }
+    return document;
+  }
+
+  function findHost() {
+    try {
+      var d = hostDoc();
+      var h = d.getElementById(HOST_ID);
+      if (h) return h;
+    } catch (e) { /* 忽略 */ }
+    return document.getElementById(HOST_ID);
+  }
+
   function ensureHost() {
-    var host = document.getElementById(HOST_ID);
+    var host = findHost();
     if (host) return host;
-    host = document.createElement('div');
+    var doc = hostDoc();
+    host = doc.createElement('div');
     host.id = HOST_ID;
     host.style.all = 'initial';
     var sr = host.attachShadow({ mode: 'open' });
-    var st = document.createElement('style');
+    var st = doc.createElement('style');
     st.textContent = CSS;
     sr.appendChild(st);
-    var wrap = document.createElement('div');
+    var wrap = doc.createElement('div');
     wrap.innerHTML = HTML;
     sr.appendChild(wrap);
-    (document.body || document.documentElement).appendChild(host);
+    (doc.body || doc.documentElement).appendChild(host);
     return host;
   }
 
@@ -182,16 +192,18 @@
     mount: mount, toggle: toggle, show: show, hide: hide,
     toast: toast, setBadge: setBadge, setProgress: setProgress,
     setMsg: function (t) {
-      var h = document.getElementById(HOST_ID);
+      var h = findHost();
       if (!h || !h.shadowRoot) return;
       var m = h.shadowRoot.querySelector('[data-ref="svMsg"]');
       if (m) m.textContent = String(t == null ? '' : t);
     },
     isOpen: function () {
-      var h = document.getElementById(HOST_ID);
+      var h = findHost();
       if (!h) return false;
       var p = h.shadowRoot.querySelector('[data-ref="panel"]');
       return !!(p && p.classList.contains('open'));
-    }
+    },
+    hasHost: function () { return !!findHost(); },
+    hostEl: findHost
   };
 })();

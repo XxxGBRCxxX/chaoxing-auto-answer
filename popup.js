@@ -1,4 +1,4 @@
-/* 学习通学习助手 · 工具栏弹窗：AI 通道（工大AI / OpenAI 兼容）、题库导入、页面开关 */
+/* 学习通学习助手 · 工具栏弹窗：AI 通道（工大AI / OpenAI 兼容）、页面开关 */
 (function () {
   'use strict';
 
@@ -98,65 +98,6 @@
     });
   };
 
-  /* ---------------- 题库 ---------------- */
-
-  function bankGet() {
-    return new Promise((res) => {
-      chrome.storage.local.get({ cxzBanks: [] }, (c) => res(Array.isArray(c.cxzBanks) ? c.cxzBanks : []));
-    });
-  }
-
-  function bankRender() {
-    bankGet().then((list) => {
-      $('bankCnt').textContent = String(list.reduce((a, b) => a + ((b && b.items) ? b.items.length : 0), 0));
-      const box = $('bankList');
-      if (!list.length) {
-        box.innerHTML = '<div class="empty">还没有题库，导入 .json（超星题目导出器导出的题库 JSON）</div>';
-        return;
-      }
-      box.innerHTML = list.map((b, i) =>
-        '<div class="qi"><span class="t" title="' + esc(b.name || '') + '">' + esc(b.name || ('题库 ' + (i + 1))) + '</span>' +
-        '<span class="n">' + ((b.items || []).length) + ' 题</span>' +
-        '<button data-bdel="' + i + '" title="移除">×</button></div>').join('');
-      box.querySelectorAll('button[data-bdel]').forEach((btn) => {
-        btn.onclick = async () => {
-          const cur = await bankGet();
-          cur.splice(Number(btn.dataset.bdel), 1);
-          chrome.storage.local.set({ cxzBanks: cur }, bankRender);
-        };
-      });
-    });
-  }
-
-  $('bankImport').onclick = () => $('bankFile').click();
-  $('bankFile').onchange = async function () {
-    const files = Array.from(this.files || []);
-    if (!files.length) return;
-    const cur = await bankGet();
-    let okN = 0, badN = 0, lastErr = '';
-    for (const f of files) {
-      try {
-        const text = await f.text();
-        const r = window.CXZ_ANSWERS.parseBank(text);
-        if (!r.ok) { badN++; lastErr = r.error; continue; }
-        const dup = cur.findIndex((b) => b.name === r.name && b.items.length === r.items.length);
-        const item = { name: r.name, subject: r.subject, items: r.items };
-        if (dup >= 0) cur[dup] = item; else cur.push(item);
-        okN++;
-      } catch (e) { badN++; lastErr = e.message; }
-    }
-    this.value = '';
-    chrome.storage.local.set({ cxzBanks: cur }, () => {
-      bankRender();
-      $('aiMsg').className = badN ? 'aimsg bad' : 'aimsg ok';
-      $('aiMsg').textContent = '题库导入：成功 ' + okN + ' 个' + (badN ? ('，失败 ' + badN + ' 个（' + lastErr + '）') : '');
-    });
-  };
-
-  $('bankClear').onclick = function () {
-    chrome.storage.local.set({ cxzBanks: [] }, bankRender);
-  };
-
   /* ---------------- 页面开关 ---------------- */
 
   chrome.storage.local.get({ cxzAnsAutoShow: true }, (c) => {
@@ -218,5 +159,4 @@
   };
 
   aiLoad();
-  bankRender();
 })();
