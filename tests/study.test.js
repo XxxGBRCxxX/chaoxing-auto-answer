@@ -99,6 +99,12 @@ ok(s3.length === 2, 'stepsFrom steps 为字符串');
 
 ok(S.stepsFrom('').length === 0, 'stepsFrom 空文本');
 
+/* 模型把 LaTeX 的 \( \) 直接写进 JSON 字符串（非法转义）→ 仍能解出步骤，且 LaTeX 原样保留 */
+const s4 = S.stepsFrom('{"steps":["第一步：\\( f(x) \\) 在 \\( x_0 \\) 可导","第二步：\\( g(x) \\) 不可导"]}');
+ok(s4.length === 2, 'stepsFrom 修 LaTeX 反斜杠转义');
+ok(s4[0].indexOf('\\( f(x) \\)') >= 0, 'stepsFrom 保留 LaTeX 括号');
+ok(s4[0].indexOf('{') < 0 && s4[0].indexOf('steps') < 0, 'stepsFrom 不再把整段 JSON 当步骤');
+
 /* ---- exampleFrom ---- */
 const ex1 = S.exampleFrom('{"question":"2+2=?","options":["A. 3","B. 4"],"answer":"B","explanation":"等于 4"}');
 includes(ex1.question, '2+2=?', 'exampleFrom 题干');

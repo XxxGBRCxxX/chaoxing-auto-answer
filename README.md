@@ -1,6 +1,6 @@
 # 学习通学习助手（chaoxing-auto-answer）
 
-超星学习通「考试 / 作业 / 章节自测」页面的学习助手扩展（Chrome / Edge，Manifest V3，v2.2.0）。
+超星学习通「考试 / 作业 / 章节自测」页面的学习助手扩展（Chrome / Edge，Manifest V3，v2.2.1）。
 
 - 每题右侧一块学习面板，五颗按钮：**AI答题**（给答案并自动点选页面选项，可一键「填入页面」）、**检查**（只查当前这道已做的题，标 ✓ / ✗ 并给原因）、**提供思路**（分步解题思路，逐步展开）、**生成例题**（同类型例题 + 答案，先算后答）、**笔记**（手写或 AI 整理，存本机）
 - **自动解析**：勾选后，AI答题拿到答案的同时生成该题解析（Markdown + LaTeX 公式），显示在 AI 答案下方、右侧面板内（`cxzStudyExplain`，默认开）
@@ -12,6 +12,7 @@
 - **章节自测**（课堂自测 / 章节测验，三层同源 iframe 内嵌）：`all_frames: true`，读题在题目所在 iframe 里跑，悬浮球与答题面板挂到顶层文档，避免被关在比视口高的 iframe 底部；顶层没有题时不再重复挂面板；提交 / 确认按钮会遍历所有同源 iframe 查找；提示 toast 也挂到顶层
 - 读题复用 `content/extract.js`（支持公式 `$...$`、题干 / 选项带图）
 - 页面动态加载的新题也会自动出现学习面板（MutationObserver 350ms 防抖）
+- **JSON 回包宽松解析（2.2.1）**：模型把 LaTeX 的 `\(` `\)` `\[` `\]` 直接写进 JSON 字符串（非法转义）或一次吐多个 JSON 对象时，`extractJson` 会先按括号配平取每个顶层对象、再修非法转义 / 尾逗号 / 中文引号后重试 —— 「提供思路」等不会再把整段 JSON 原文显示出来。
 
 ## 安装
 
@@ -27,10 +28,10 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| `manifest.json` | MV3 清单（2.2.0，`all_frames: true`） |
+| `manifest.json` | MV3 清单（2.2.1，`all_frames: true`） |
 | `background.js` | Service Worker：`CXZ_ANS_AI` 消息，抓图 → 分通道调 AI |
-| `lib/answers.js` | 纯逻辑：答案形态 / AI 提示词（作答、复核）与回包解析（`tests/answers.test.js` 26 条） |
-| `lib/study.js` | 纯逻辑：每题学习面板的提示词、AI 回包解析（答案 / 思路 / 例题 / 判对错 / 笔记）、作答读取与判对错（`tests/study.test.js` 94 条） |
+| `lib/answers.js` | 纯逻辑：答案形态 / AI 提示词（作答、复核）与回包解析（`tests/answers.test.js` 33 条） |
+| `lib/study.js` | 纯逻辑：每题学习面板的提示词、AI 回包解析（答案 / 思路 / 例题 / 判对错 / 笔记）、作答读取与判对错（`tests/study.test.js` 97 条） |
 | `lib/md.js` | 纯逻辑：Markdown 渲染 + 自写 TeX → MathML（不联网、不靠外部库；`tests/md.test.js` 55 条） |
 | `lib/haut-ai.js` | 河工大AI CAS 登录 + SSE 对话 + 图片上传（`uploadImage`） |
 | `content/extract.js` | 超星考试 / 作业页取题（公式转 `$...$`；跳过带 `data-cxz-ui` 的注入节点） |
@@ -48,7 +49,7 @@ node tests/study.test.js
 node tests/md.test.js
 ```
 
-纯逻辑 175 条（26 + 94 + 55）。全部不依赖 DOM / chrome / 网络（`mineFromDom` 用极简假元素对象验证）。
+纯逻辑 185 条（33 + 97 + 55）。全部不依赖 DOM / chrome / 网络（`mineFromDom` 用极简假元素对象验证）。
 
 ## 注意
 

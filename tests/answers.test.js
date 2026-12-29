@@ -42,6 +42,28 @@ eq(A.normStem('（2）下列说法正确的是'), A.normStem('下列说法正确
   eq(ts.texts[0], '略', 'toAnswer 简答题文本');
 }
 
+/* ---- JSON 回包宽松解析（LaTeX 反斜杠未按 JSON 转义 / 尾逗号 / 中文引号） ---- */
+{
+  const raw = '{"steps":["第一步：\\( f(x) \\) 可导","第二步：\\( g(x) \\) 不可导"]}';
+  const j = A.extractJson(raw);
+  ok(!!j && Array.isArray(j.steps) && j.steps.length === 2, 'extractJson 修非法反斜杠转义');
+  ok(j && j.steps[0].indexOf('\\( f(x) \\)') >= 0, 'extractJson 保留 LaTeX \\( \\)');
+  const j2 = A.extractJson('```json\n{"answer":"A","reason":"因为 \\\\frac{1}{2}",}\n```');
+  ok(j2 && j2.answer === 'A', 'extractJson 去代码块 + 尾逗号');
+  const j3 = A.extractJson('{"answer":"B","reason":"x\\ny"}');
+  ok(j3 && j3.reason === 'x\ny', 'extractJson 正常 \\n 不变');
+  ok(A.extractJson('不是 JSON') === null, 'extractJson 无对象返回 null');
+  const j4 = A.extractJson('{"steps":["a","b"]}\n{"steps":["c","d"]}');
+  ok(!!j4 && j4.steps.length === 2 && j4.steps[0] === 'a', 'extractJson 多个对象取第一个');
+  const j5 = A.extractJson('好的：\n{"answer":"C","reason":"含 { 字符 } 的原因"} 以上');
+  ok(j5 && j5.answer === 'C', 'extractJson 跳过花括号前的说明文字');
+  const S = globalThis.CXZ_STUDY;
+  if (S && S.stepsFrom) {
+    const st = S.stepsFrom('{"steps":["第一步：\\( x \\) 可导","第二步：再看 \\[ y \\]"]}');
+    ok(st.length === 2 && st[0] === '\\( x \\) 可导' || (st.length === 2 && st[0].indexOf('可导') >= 0), 'stepsFrom 解析带 LaTeX 的思路 JSON');
+  }
+}
+
 /* ---- AI 提示词 + 回包解析 ---- */
 {
   const q = {
