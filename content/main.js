@@ -47,6 +47,11 @@
     try {
       St.refresh();
       var n = scanCount();
+      /* 题目可能是后加载的：有题了就把面板按钮交给本帧（bindUI 自己判 0 题不绑） */
+      if (n > 0) {
+        var S = window.__CXZ_SOLVER;
+        if (S && typeof S.bindUI === 'function') S.bindUI();
+      }
       var U = window.__CXZ_ANS_UI;
       if (U && n > 0) U.setBadge(n);
     } catch (e) { /* 忽略 */ }
@@ -86,11 +91,27 @@
     try { return window.top === window; } catch (e) { return true; }
   }
 
-  ready(function () {
-    if (/passport|sso|login/i.test(location.pathname + location.search)) return;
-    /* all_frames：章节自测的题目在子帧里。没有题的子帧一律不挂（顶层无题页也不挂，
-       等有题的子帧把宿主挂到顶层文档后，顶层脚本照样能开关同一块面板）。 */
-    if (!isTopFrame() && scanCount() === 0) return;
+  /* 非顶层帧（章节自测内嵌页）：脚本跑时题目还没出来（异步渲染 / 切换章节不刷新页面），
+     等题目出现再把本帧激活；顶层帧一律激活。 */
+  function watchForQuestions() {
+    if (typeof MutationObserver !== 'function') return;
+    var root = document.body || document.documentElement;
+    if (!root) return;
+    var timer = 0;
+    var obs = new MutationObserver(function () {
+      if (timer) return;
+      timer = setTimeout(function () {
+        timer = 0;
+        if (scanCount() > 0) {
+          try { obs.disconnect(); } catch (e) { /* 忽略 */ }
+          start();
+        }
+      }, 350);
+    });
+    obs.observe(root, { childList: true, subtree: true });
+  }
+
+  function start() {
     try {
       chrome.storage.local.get({ cxzAnsAutoShow: true }, function (c) {
         if (c && c.cxzAnsAutoShow === false) return;
@@ -99,6 +120,14 @@
     } catch (e) {
       mountAll();
     }
+  }
+
+  ready(function () {
+    if (/passport|sso|login/i.test(location.pathname + location.search)) return;
+    /* all_frames：章节自测的题目在子帧里。没有题的子帧一律不挂（顶层无题页也不挂，
+       等有题的子帧把宿主挂到顶层文档后，顶层脚本照样能开关同一块面板）。 */
+    if (isTopFrame() || scanCount() > 0) { start(); return; }
+    watchForQuestions();
   });
 
   function hasPanel() {

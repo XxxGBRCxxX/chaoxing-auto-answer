@@ -40,6 +40,12 @@
   }
 
   function shadowRoot() {
+    /* 章节自测的题在内嵌同源 iframe 里，宿主 div 挂在顶层文档（ui.js 的 hostEl() 会去顶层找），
+       所以这里不能用本帧的 document.getElementById */
+    const U = window.__CXZ_ANS_UI;
+    if (U && typeof U.hostEl === 'function') {
+      try { const h = U.hostEl(); if (h && h.shadowRoot) return h.shadowRoot; } catch (e) { /* 忽略 */ }
+    }
     const h = document.getElementById('__cxz_ans_host');
     return h ? h.shadowRoot : null;
   }
@@ -587,6 +593,12 @@
   function bindUI() {
     const sr = shadowRoot();
     if (!sr) return;
+    /* 只有本帧真的扫到题，才由本帧接管面板按钮：章节自测的题在子帧里，顶层帧 0 题；
+       各帧都往同一块顶层面板上写 onclick，谁最后写谁生效——没题的帧绝不能覆盖有题帧绑好的按钮，
+       否则「扫描题目 / 开始自动答题 / 检查整页已做题」全按 0 题处理。 */
+    let pairCount = 0;
+    try { pairCount = scanPairs().length; } catch (e) { pairCount = 0; }
+    if (!pairCount) return;
     const scanBtn = sr.querySelector('[data-ref="svScanBtn"]');
     if (scanBtn) scanBtn.onclick = function () {
       const pairs = scanPairs();
